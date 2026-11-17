@@ -7,6 +7,9 @@
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/add-recipe-section.css">
     <link rel="stylesheet" href="css/api-section.css">
+
+    <!-- Підключення Vue 3 через CDN без збірки -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -23,27 +26,33 @@
     </header>
 
     <div class="layout-container">
-        <main>
+        <main id="app">
             <!-- Секція інтеграції з API -->
             <section id="api-section">
                 <h2>🌐 Пошук коктейлів через TheCocktailDB API</h2>
                 
                 <div class="api-controls">
-                    <input type="text" id="api-search-input" placeholder="Введіть назву (наприклад: margarita, mojito)" value="margarita">
-                    <button id="fetch-api-btn">🔍 Шукати в API</button>
-                    <button id="refresh-api-btn">🔄 Оновити</button>
+                    <input type="text" id="api-search-input" v-model.trim="apiQuery" placeholder="Введіть назву (наприклад: margarita, mojito)">
+                    <button id="fetch-api-btn" @click="loadCocktailsFromAPI" :disabled="isLoading">🔍 Шукати в API</button>
+                    <button id="refresh-api-btn" @click="loadCocktailsFromAPI" :disabled="isLoading">🔄 Оновити</button>
                 </div>
 
-                <!-- Елементи завантаження та помилки -->
-                <div id="loading-indicator">⏳ Завантаження даних з сервера...</div>
-                <div id="error-message"></div>
+                <!-- Реактивний індикатор завантаження -->
+                <div id="loading-indicator" v-if="isLoading">
+                    ⏳ Завантаження даних з сервера...
+                </div>
+
+                <!-- Реактивне повідомлення про помилку -->
+                <div id="error-message" v-if="errorMessage">
+                    ⚠️ {{ errorMessage }}
+                </div>
             </section>
 
             <section id="filters">
                 <h2>🔍 Фільтр</h2>
-                <form action="#" method="get">
+                <form @submit.prevent>
                     <label for="type-select">Тип напою:</label>
-                    <select id="type-select" name="drink-type">
+                    <select id="type-select" v-model="selectedCategory">
                         <option value="all">Усі</option>
                         <option value="coffee">Кава</option>
                         <option value="tea">Чай</option>
@@ -54,24 +63,25 @@
 
                     <div style="margin-top: 10px;">
                         <label for="non-alcoholic-filter">
-                            <input type="checkbox" id="non-alcoholic-filter">
+                            <input type="checkbox" id="non-alcoholic-filter" v-model="onlyNonAlcoholic">
                             Лише безалкогольні
                         </label>
                     </div>
                 </form>
             </section>
 
+            <!-- Форма додавання нового рецепта (Реактивний зв'язок через v-model) -->
             <section id="add-recipe-section">
                 <h2>➕ Додати новий рецепт</h2>
-                <form id="add-recipe-form">
+                <form id="add-recipe-form" @submit.prevent="addRecipe">
                     <div>
                         <label for="recipe-name">Назва рецепта:</label>
-                        <input type="text" id="recipe-name" name="name" required placeholder="Наприклад: Лимонад з імбиром">
+                        <input type="text" id="recipe-name" v-model.trim="newRecipeForm.name" required placeholder="Наприклад: Лимонад з імбиром">
                     </div>
 
                     <div>
                         <label for="recipe-type">Категорія:</label>
-                        <select id="recipe-type" name="type" required>
+                        <select id="recipe-type" v-model="newRecipeForm.category" required>
                             <option value="coffee">Кава</option>
                             <option value="tea">Чай</option>
                             <option value="smoothies">Смузі та фреші</option>
@@ -82,12 +92,12 @@
 
                     <div>
                         <label for="recipe-time">Час приготування (хв):</label>
-                        <input type="number" id="recipe-time" name="timeMinutes" min="1" required placeholder="5">
+                        <input type="number" id="recipe-time" v-model.number="newRecipeForm.timeMinutes" @input="validateTimeInput" min="1" required placeholder="5">
                     </div>
 
                     <div>
                         <label for="recipe-alcohol">
-                            <input type="checkbox" id="recipe-alcohol" name="alcohol">
+                            <input type="checkbox" id="recipe-alcohol" v-model="newRecipeForm.alcohol">
                             Містить алкоголь
                         </label>
                     </div>
@@ -96,38 +106,109 @@
                 </form>
             </section>
 
+            <!-- Секція списку рецептів -->
             <section id="recipes">
                 <h2>Рецепти</h2>
 
-                <!-- Підсумковий елемент (Крок 9) -->
-                <p id="drinks-count">Безалкогольних рецептів: 0</p>
+                <!-- Автоматично обчислюваний підсумок (computed) -->
+                <p id="drinks-count">Безалкогольних рецептів: {{ nonAlcoholicCount }}</p>
 
                 <div class="recipes-grid">
-                    <section id="coffee">
+                    <section id="coffee" v-if="getRecipesByCategory('coffee').length > 0">
                         <h3>Кава</h3>
-                        <div id="coffee-list" class="category-grid"></div>
+                        <div class="category-grid">
+                            <!-- Крок 4 і 5: Використання компонента DrinkCard з v-for та props -->
+                            <drink-card 
+                                v-for="drink in getRecipesByCategory('coffee')" 
+                                :key="drink.id"
+                                :name="drink.name"
+                                :type="drink.typeText"
+                                :time-minutes="drink.timeMinutes"
+                                :alcohol="drink.alcohol"
+                                :badge-class="drink.badgeClass"
+                                :difficulty="drink.difficulty"
+                                :description="drink.description"
+                                :img-src="drink.imgSrc"
+                            ></drink-card>
+                        </div>
                     </section>
 
-                    <section id="tea">
+                    <section id="tea" v-if="getRecipesByCategory('tea').length > 0">
                         <h3>Чай</h3>
-                        <div id="tea-list" class="category-grid"></div>
+                        <div class="category-grid">
+                            <drink-card 
+                                v-for="drink in getRecipesByCategory('tea')" 
+                                :key="drink.id"
+                                :name="drink.name"
+                                :type="drink.typeText"
+                                :time-minutes="drink.timeMinutes"
+                                :alcohol="drink.alcohol"
+                                :badge-class="drink.badgeClass"
+                                :difficulty="drink.difficulty"
+                                :description="drink.description"
+                                :img-src="drink.imgSrc"
+                            ></drink-card>
+                        </div>
                     </section>
 
-                    <section id="smoothies">
+                    <section id="smoothies" v-if="getRecipesByCategory('smoothies').length > 0">
                         <h3>Смузі та фреші</h3>
-                        <div id="smoothies-list" class="category-grid"></div>
+                        <div class="category-grid">
+                            <drink-card 
+                                v-for="drink in getRecipesByCategory('smoothies')" 
+                                :key="drink.id"
+                                :name="drink.name"
+                                :type="drink.typeText"
+                                :time-minutes="drink.timeMinutes"
+                                :alcohol="drink.alcohol"
+                                :badge-class="drink.badgeClass"
+                                :difficulty="drink.difficulty"
+                                :description="drink.description"
+                                :img-src="drink.imgSrc"
+                            ></drink-card>
+                        </div>
                     </section>
 
-                    <section id="cocktails">
+                    <section id="cocktails" v-if="getRecipesByCategory('cocktails').length > 0">
                         <h3>Коктейлі</h3>
-                        <div id="cocktails-list" class="category-grid"></div>
+                        <div class="category-grid">
+                            <drink-card 
+                                v-for="drink in getRecipesByCategory('cocktails')" 
+                                :key="drink.id"
+                                :name="drink.name"
+                                :type="drink.typeText"
+                                :time-minutes="drink.timeMinutes"
+                                :alcohol="drink.alcohol"
+                                :badge-class="drink.badgeClass"
+                                :difficulty="drink.difficulty"
+                                :description="drink.description"
+                                :img-src="drink.imgSrc"
+                            ></drink-card>
+                        </div>
                     </section>
 
-                    <section id="lemonades">
+                    <section id="lemonades" v-if="getRecipesByCategory('lemonades').length > 0">
                         <h3>Лимонади</h3>
-                        <div id="lemonades-list" class="category-grid"></div>
+                        <div class="category-grid">
+                            <drink-card 
+                                v-for="drink in getRecipesByCategory('lemonades')" 
+                                :key="drink.id"
+                                :name="drink.name"
+                                :type="drink.typeText"
+                                :time-minutes="drink.timeMinutes"
+                                :alcohol="drink.alcohol"
+                                :badge-class="drink.badgeClass"
+                                :difficulty="drink.difficulty"
+                                :description="drink.description"
+                                :img-src="drink.imgSrc"
+                            ></drink-card>
+                        </div>
                     </section>
                 </div>
+
+                <p v-if="filteredRecipes.length === 0" style="margin-top: 15px; color: #666;">
+                    За обраними фільтрами рецептів не знайдено.
+                </p>
             </section>
         </main>
 

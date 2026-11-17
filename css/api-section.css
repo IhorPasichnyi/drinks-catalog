@@ -62,14 +62,14 @@
 }
 
 #loading-indicator {
-    display: none;
+    display: block;
     color: #E85D04;
     font-weight: bold;
     margin: 10px 0;
 }
 
 #error-message {
-    display: none;
+    display: block;
     background-color: #ffe3e3;
     color: #9D0208;
     padding: 12px;
