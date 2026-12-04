@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Каталог рецептів напоїв</title>
+    <title>Каталог рецептів напоїв — Варіант 15 (IndexedDB)</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/add-recipe-section.css">
     <link rel="stylesheet" href="css/api-section.css">
 
-    <!-- Підключення Vue 3 через CDN без збірки -->
+    <!-- Підключення Vue 3 через CDN -->
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="js/app.js" defer></script>
 </head>
@@ -27,7 +27,7 @@
 
     <div class="layout-container">
         <main id="app">
-            <!-- Секція інтеграції з API -->
+            <!-- Секція пошуку в TheCocktailDB API та збереження в IndexedDB (Варіант 15) -->
             <section id="api-section">
                 <h2>🌐 Пошук коктейлів через TheCocktailDB API</h2>
                 
@@ -37,19 +37,37 @@
                     <button id="refresh-api-btn" @click="loadCocktailsFromAPI" :disabled="isLoading">🔄 Оновити</button>
                 </div>
 
-                <!-- Реактивний індикатор завантаження -->
                 <div id="loading-indicator" v-if="isLoading">
                     ⏳ Завантаження даних з сервера...
                 </div>
 
-                <!-- Реактивне повідомлення про помилку -->
                 <div id="error-message" v-if="errorMessage">
                     ⚠️ {{ errorMessage }}
                 </div>
+
+                <!-- Повідомлення про стан IndexedDB / міграції / збереження -->
+                <div v-if="storageNotice" style="background-color: #e6fcf5; color: #087f5b; padding: 10px 12px; border-radius: 6px; border: 1px solid #087f5b; margin-top: 10px;">
+                    {{ storageNotice }}
+                </div>
+
+                <!-- Результати пошуку з API з кнопкою «Зберегти рецепт» у IndexedDB -->
+                <div v-if="apiResults.length > 0" style="margin-top: 20px;">
+                    <h3>Результати пошуку з API (натисніть «Зберегти рецепт» для офлайн-доступу):</h3>
+                    <div class="category-grid">
+                        <drink-card 
+                            v-for="drink in apiResults" 
+                            :key="drink.id"
+                            :drink="drink"
+                            mode="api"
+                            @save-drink="saveApiDrinkToDB"
+                        ></drink-card>
+                    </div>
+                </div>
             </section>
 
+            <!-- Секція фільтрів -->
             <section id="filters">
-                <h2>🔍 Фільтр</h2>
+                <h2>🔍 Фільтр збережених рецептів</h2>
                 <form @submit.prevent>
                     <label for="type-select">Тип напою:</label>
                     <select id="type-select" v-model="selectedCategory">
@@ -70,9 +88,9 @@
                 </form>
             </section>
 
-            <!-- Форма додавання нового рецепта (Реактивний зв'язок через v-model) -->
+            <!-- Форма локального додавання нового рецепта (одразу зберігається в IndexedDB) -->
             <section id="add-recipe-section">
-                <h2>➕ Додати новий рецепт</h2>
+                <h2>➕ Додати новий рецепт у сховище</h2>
                 <form id="add-recipe-form" @submit.prevent="addRecipe">
                     <div>
                         <label for="recipe-name">Назва рецепта:</label>
@@ -106,29 +124,22 @@
                 </form>
             </section>
 
-            <!-- Секція списку рецептів -->
+            <!-- Секція збережених рецептів (дані з IndexedDB) -->
             <section id="recipes">
-                <h2>Рецепти</h2>
+                <h2>Збережені рецепти (IndexedDB)</h2>
 
-                <!-- Автоматично обчислюваний підсумок (computed) -->
-                <p id="drinks-count">Безалкогольних рецептів: {{ nonAlcoholicCount }}</p>
+                <p id="drinks-count">Безалкогольних рецептів: {{ nonAlcoholicCount }} | Всього збережено: {{ recipes.length }}</p>
 
                 <div class="recipes-grid">
                     <section id="coffee" v-if="getRecipesByCategory('coffee').length > 0">
                         <h3>Кава</h3>
                         <div class="category-grid">
-                            <!-- Крок 4 і 5: Використання компонента DrinkCard з v-for та props -->
                             <drink-card 
                                 v-for="drink in getRecipesByCategory('coffee')" 
                                 :key="drink.id"
-                                :name="drink.name"
-                                :type="drink.typeText"
-                                :time-minutes="drink.timeMinutes"
-                                :alcohol="drink.alcohol"
-                                :badge-class="drink.badgeClass"
-                                :difficulty="drink.difficulty"
-                                :description="drink.description"
-                                :img-src="drink.imgSrc"
+                                :drink="drink"
+                                mode="saved"
+                                @delete-drink="removeDrinkFromDB"
                             ></drink-card>
                         </div>
                     </section>
@@ -139,14 +150,9 @@
                             <drink-card 
                                 v-for="drink in getRecipesByCategory('tea')" 
                                 :key="drink.id"
-                                :name="drink.name"
-                                :type="drink.typeText"
-                                :time-minutes="drink.timeMinutes"
-                                :alcohol="drink.alcohol"
-                                :badge-class="drink.badgeClass"
-                                :difficulty="drink.difficulty"
-                                :description="drink.description"
-                                :img-src="drink.imgSrc"
+                                :drink="drink"
+                                mode="saved"
+                                @delete-drink="removeDrinkFromDB"
                             ></drink-card>
                         </div>
                     </section>
@@ -157,14 +163,9 @@
                             <drink-card 
                                 v-for="drink in getRecipesByCategory('smoothies')" 
                                 :key="drink.id"
-                                :name="drink.name"
-                                :type="drink.typeText"
-                                :time-minutes="drink.timeMinutes"
-                                :alcohol="drink.alcohol"
-                                :badge-class="drink.badgeClass"
-                                :difficulty="drink.difficulty"
-                                :description="drink.description"
-                                :img-src="drink.imgSrc"
+                                :drink="drink"
+                                mode="saved"
+                                @delete-drink="removeDrinkFromDB"
                             ></drink-card>
                         </div>
                     </section>
@@ -175,14 +176,9 @@
                             <drink-card 
                                 v-for="drink in getRecipesByCategory('cocktails')" 
                                 :key="drink.id"
-                                :name="drink.name"
-                                :type="drink.typeText"
-                                :time-minutes="drink.timeMinutes"
-                                :alcohol="drink.alcohol"
-                                :badge-class="drink.badgeClass"
-                                :difficulty="drink.difficulty"
-                                :description="drink.description"
-                                :img-src="drink.imgSrc"
+                                :drink="drink"
+                                mode="saved"
+                                @delete-drink="removeDrinkFromDB"
                             ></drink-card>
                         </div>
                     </section>
@@ -193,21 +189,16 @@
                             <drink-card 
                                 v-for="drink in getRecipesByCategory('lemonades')" 
                                 :key="drink.id"
-                                :name="drink.name"
-                                :type="drink.typeText"
-                                :time-minutes="drink.timeMinutes"
-                                :alcohol="drink.alcohol"
-                                :badge-class="drink.badgeClass"
-                                :difficulty="drink.difficulty"
-                                :description="drink.description"
-                                :img-src="drink.imgSrc"
+                                :drink="drink"
+                                mode="saved"
+                                @delete-drink="removeDrinkFromDB"
                             ></drink-card>
                         </div>
                     </section>
                 </div>
 
                 <p v-if="filteredRecipes.length === 0" style="margin-top: 15px; color: #666;">
-                    За обраними фільтрами рецептів не знайдено.
+                    За обраними фільтрами збережених рецептів не знайдено.
                 </p>
             </section>
         </main>
