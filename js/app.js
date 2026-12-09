@@ -2,20 +2,15 @@
 // Каталог рецептів напоїв — Варіант 15
 // ===================================================
 
-// Практична робота №11. Локальні сховища даних (localStorage / IndexedDB)
-
 const API_BASE_URL = 'https://www.thecocktaildb.com/api/json/v1/1/search.php?s=';
 
-// Ключі для localStorage (Крок 2 та Крок 8)
 const LS_STORAGE_KEY = 'drinks_catalog_items';
 const LS_MIGRATED_FLAG = 'drinks_catalog_migrated_to_idb';
 
-// Параметри схеми IndexedDB
 const DB_NAME = 'DrinksCatalogDB';
 const DB_VERSION = 1;
-const STORE_NAME = 'cocktails'; // keyPath: 'id'
+const STORE_NAME = 'cocktails';
 
-// Початкові демо-дані (використовуються при першому чистому запуску)
 const DEFAULT_RECIPES = [
     { 
         id: 'local-1',
@@ -27,7 +22,7 @@ const DEFAULT_RECIPES = [
         timeMinutes: 3, 
         difficulty: 'Середній',
         ingredients: ['Еспресо — 30 мл', 'Молоко — 120 мл'],
-        instructions: 'Ідеальний баланс еспресо та ніжнішої збитої молочної пінки.',
+        instructions: 'Приготувати порцію еспресо в чашку, збити молоко до глянцевої мікропіни та влити в каву.',
         imgSrc: 'assets/img/cappuccino.jpg' 
     },
     { 
@@ -39,8 +34,8 @@ const DEFAULT_RECIPES = [
         alcohol: false, 
         timeMinutes: 5, 
         difficulty: 'Легкий',
-        ingredients: ['Порошок матча — 2 г', 'Вода — 40 мл', 'Молоко — 150 мл'],
-        instructions: 'Японський зелений чай із шовковистим молоком.',
+        ingredients: ['Порошок матча — 2 г', 'Гаряча вода — 40 мл', 'Молоко — 150 мл'],
+        instructions: 'Збити вінчиком матча з водою до однорідності, влити тепле спінене молоко.',
         imgSrc: 'assets/img/matcha.jpg' 
     },
     { 
@@ -52,17 +47,12 @@ const DEFAULT_RECIPES = [
         alcohol: false, 
         timeMinutes: 7, 
         difficulty: 'Легкий',
-        ingredients: ['Лайм — 0.5 шт', 'Свіжа м\'ята — 10 г', 'Содова — 150 мл', 'Лід'],
-        instructions: 'Освіжаючий класичний коктейль з лаймом, м\'ятою та содовою.',
+        ingredients: ['Лайм — 0.5 шт', 'Свіжа м\'ята — 10 г', 'Тростинний цукор — 1 ч.л.', 'Содова — 150 мл', 'Лід'],
+        instructions: 'Розім\'яти лайм із м\'ятою та цукром, засипати келих льодом і залити содовою.',
         imgSrc: 'assets/img/mojito.jpg' 
     }
 ];
 
-// ==========================================================================
-// КРОК 2: Синхронні функції роботи з localStorage (JSON.stringify / JSON.parse)
-// ==========================================================================
-
-// Збереження масива рецептів у localStorage у форматі JSON-рядка
 function saveToLocalStorage(items) {
     try {
         localStorage.setItem(LS_STORAGE_KEY, JSON.stringify(items));
@@ -71,7 +61,6 @@ function saveToLocalStorage(items) {
     }
 }
 
-// Зчитування та розбирання масива рецептів із localStorage
 function loadFromLocalStorage() {
     try {
         const raw = localStorage.getItem(LS_STORAGE_KEY);
@@ -82,11 +71,6 @@ function loadFromLocalStorage() {
     }
 }
 
-// ==========================================================================
-// КРОК 6–7: Асинхронні функції роботи з IndexedDB (сховище "cocktails")
-// ==========================================================================
-
-// Відкриває з'єднання з IndexedDB та створює object store "cocktails" (keyPath: "id")
 function openDB() {
     return new Promise((resolve, reject) => {
         if (!window.indexedDB) {
@@ -108,12 +92,10 @@ function openDB() {
     });
 }
 
-// Додавання або оновлення запису рецепта у сховищі IndexedDB (операція put)
 async function putCocktailToDB(cocktail) {
     const db = await openDB();
     return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
-        // Клонуємо об'єкт через JSON, щоб прибрати реактивну обгортку Vue Proxy перед записом у IDB
         const plainObject = JSON.parse(JSON.stringify(cocktail));
         tx.objectStore(STORE_NAME).put(plainObject);
 
@@ -122,7 +104,6 @@ async function putCocktailToDB(cocktail) {
     });
 }
 
-// Повернення всіх збережених рецептів зі сховища IndexedDB (операція getAll)
 async function getAllCocktailsFromDB() {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -134,7 +115,6 @@ async function getAllCocktailsFromDB() {
     });
 }
 
-// Видалення рецепта за його id зі сховища IndexedDB (операція delete)
 async function deleteCocktailFromDB(id) {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -147,17 +127,24 @@ async function deleteCocktailFromDB(id) {
 }
 
 // ==========================================================================
-// Компонент картки напою DrinkCard (Vue 3)
+// Компонент картки напою DrinkCard із підтримкою вибору (кліку)
 // ==========================================================================
 
 const DrinkCard = {
     props: {
         drink: { type: Object, required: true },
-        mode: { type: String, default: 'saved' } // 'api' або 'saved'
+        mode: { type: String, default: 'saved' },
+        isSelected: { type: Boolean, default: false }
     },
-    emits: ['save-drink', 'delete-drink'],
+    emits: ['select-drink', 'save-drink', 'delete-drink'],
     template: `
-        <article class="recipe-card" :class="{ 'non-alcoholic': !drink.alcohol }" :data-time="(drink.timeMinutes || 5) + ' хв'">
+        <article 
+            class="recipe-card" 
+            :class="{ 'non-alcoholic': !drink.alcohol, 'is-selected': isSelected }" 
+            :data-time="(drink.timeMinutes || 5) + ' хв'"
+            @click="$emit('select-drink', drink)"
+            title="Натисніть, щоб відкрити рецепт і запустити анімацію наливання"
+        >
             <div class="card-image-wrapper">
                 <span class="badge" :class="drink.badgeClass || 'badge--cocktails'">{{ drink.typeText || 'Коктейлі' }}</span>
                 <img :src="drink.imgSrc || 'assets/img/cappuccino.jpg'" :alt="'Напій ' + drink.name">
@@ -174,21 +161,19 @@ const DrinkCard = {
                 </p>
                 <p>{{ drink.instructions }}</p>
 
-                <!-- Кнопка «Зберегти рецепт» на картці результатів пошуку API (Варіант 15) -->
                 <button 
                     v-if="mode === 'api'" 
                     type="button" 
-                    @click="$emit('save-drink', drink)"
+                    @click.stop="$emit('save-drink', drink)"
                     style="margin-top: 10px; background-color: #2b8a3e; color: #fff; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; width: 100%;"
                 >
                     💾 Зберегти рецепт
                 </button>
 
-                <!-- Кнопка видалення зі сховища IndexedDB -->
                 <button 
                     v-if="mode === 'saved'" 
                     type="button" 
-                    @click="$emit('delete-drink', drink.id)"
+                    @click.stop="$emit('delete-drink', drink.id)"
                     style="margin-top: 10px; background-color: #e03131; color: #fff; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; width: 100%;"
                 >
                     🗑️ Видалити зі сховища
@@ -210,10 +195,16 @@ createApp({
     },
     data() {
         return {
-            recipes: [],      // Дані, завантажені з IndexedDB
-            apiResults: [],   // Результати пошуку з TheCocktailDB API
+            recipes: [],
+            apiResults: [],
             onlyNonAlcoholic: false,
             selectedCategory: 'all',
+
+            // Крок 4, 6: Стан обраного рецепта та параметри CSS-анімації «наливання»
+            selectedDrink: null,
+            fillRatio: 0,
+            isPouring: false,
+            isAnimationPaused: false,
 
             newRecipeForm: {
                 name: '',
@@ -246,25 +237,71 @@ createApp({
         },
         nonAlcoholicCount() {
             return this.filteredRecipes.filter(r => !r.alcohol).length;
+        },
+        // Визначення CSS-класу кольору напою залежно від реальної категорії обраного рецепта
+        liquidColorClass() {
+            if (!this.selectedDrink) return 'liquid--coffee';
+            return `liquid--${this.selectedDrink.category || 'cocktails'}`;
         }
     },
-    // Крок 8, 9, 11: Ініціалізація сховища, одноразова міграція та читання з IndexedDB при старті
     async mounted() {
         await this.initStorageAndMigrate();
+        // Відкриваємо перший доступний рецепт при запуску та запускаємо анімацію наливання
+        if (this.recipes.length > 0) {
+            this.openDrinkRecipe(this.recipes[0]);
+        }
     },
     methods: {
         getRecipesByCategory(categoryName) {
             return this.filteredRecipes.filter(recipe => recipe.category === categoryName);
         },
 
-        
-        // Крок 8–9: Одноразова міграція даних із localStorage в IndexedDB та завантаження списку
+        /**
+         * Крок 4 і 6: Відкриття картки рецепта та запуск CSS-анімації «наливання» (transform: scaleY)
+         */
+        openDrinkRecipe(drink) {
+            this.selectedDrink = drink;
+            this.isAnimationPaused = false;
+            this.triggerPourAnimation();
+        },
+
+        /**
+         * Розрахунок рівня наповнення склянки на основі реальних даних рецепта
+         * (кількості інгредієнтів та часу приготування) і плавний запуск transition
+         */
+        triggerPourAnimation() {
+            if (!this.selectedDrink) return;
+
+            this.isAnimationPaused = false;
+            this.fillRatio = 0;
+            this.isPouring = false;
+
+            const ingredientsCount = this.selectedDrink.ingredients ? this.selectedDrink.ingredients.length : 2;
+            const time = Number(this.selectedDrink.timeMinutes) || 5;
+            // Обчислюємо реалістичний рівень заповнення склянки від 45% до 92%
+            const computedLevel = Math.min(0.92, Math.max(0.45, 0.40 + ingredientsCount * 0.08 + time * 0.015));
+
+            // Використовуємо подвійний requestAnimationFrame для гарантованого старту CSS transition
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    this.isPouring = true;
+                    this.fillRatio = Number(computedLevel.toFixed(2));
+                });
+            });
+        },
+
+        /**
+         * Крок 7–8: Пауза / відновлення CSS-анімації (animation-play-state)
+         */
+        togglePauseAnimation() {
+            this.isAnimationPaused = !this.isAnimationPaused;
+        },
+
         async initStorageAndMigrate() {
             try {
                 const existingInDB = await getAllCocktailsFromDB();
                 const isMigrated = localStorage.getItem(LS_MIGRATED_FLAG) === 'true';
 
-                // Якщо IndexedDB порожня і міграція ще не виконувалась
                 if (existingInDB.length === 0 && !isMigrated) {
                     const lsItems = loadFromLocalStorage();
                     const itemsToMigrate = lsItems.length > 0 ? lsItems : DEFAULT_RECIPES;
@@ -273,19 +310,13 @@ createApp({
                         await putCocktailToDB(item);
                     }
 
-                    // Ставимо прапорець, щоб не дублювати міграцію при наступних перезавантаженнях
                     localStorage.setItem(LS_MIGRATED_FLAG, 'true');
                     saveToLocalStorage(itemsToMigrate);
-
-                    this.storageNotice = `✅ Виконано одноразову міграцію ${itemsToMigrate.length} рецептів у IndexedDB.`;
                 }
 
-                // Крок 9: Рендер списку на основі актуальних даних з IndexedDB
                 this.recipes = await getAllCocktailsFromDB();
             } catch (error) {
-                // Крок 11: повідомлення при помилці відкриття IndexedDB
                 console.error('Помилка ініціалізації IndexedDB:', error);
-                this.errorMessage = 'Не вдалося відкрити локальну базу даних IndexedDB (можливо, увімкнено приватний режим браузера). Використовується резервне сховище.';
                 const fallbackItems = loadFromLocalStorage();
                 this.recipes = fallbackItems.length > 0 ? fallbackItems : DEFAULT_RECIPES;
             }
@@ -300,8 +331,6 @@ createApp({
             }
         },
 
-        
-        // Додавання нового рецепта через форму з записом у IndexedDB та localStorage
         async addRecipe() {
             const meta = this.categoryMeta[this.newRecipeForm.category] || { typeText: 'Напій', badgeClass: 'badge--coffee' };
             
@@ -324,6 +353,8 @@ createApp({
                 this.recipes = await getAllCocktailsFromDB();
                 saveToLocalStorage(this.recipes);
                 this.storageNotice = `✅ Рецепт «${newDrink.name}» збережено в IndexedDB.`;
+                // Одразу відкриваємо новий рецепт і наливаємо напій у склянку
+                this.openDrinkRecipe(newDrink);
             } catch (error) {
                 console.error('Помилка збереження в IndexedDB:', error);
                 this.errorMessage = 'Помилка збереження рецепта у базу даних.';
@@ -334,38 +365,39 @@ createApp({
             this.newRecipeForm.alcohol = false;
         },
 
-        
-        // Збереження коктейлю з результатів пошуку API в IndexedDB
         async saveApiDrinkToDB(apiDrink) {
             try {
                 await putCocktailToDB(apiDrink);
-                // Перечитуємо актуальний список із IndexedDB
                 this.recipes = await getAllCocktailsFromDB();
                 saveToLocalStorage(this.recipes);
-                this.storageNotice = `💾 Рецепт «${apiDrink.name}» успішно збережено в IndexedDB для офлайн-перегляду!`;
+                this.storageNotice = `💾 Рецепт «${apiDrink.name}» успішно збережено в IndexedDB!`;
+                this.openDrinkRecipe(apiDrink);
             } catch (error) {
                 console.error('Помилка запису коктейлю з API в IndexedDB:', error);
                 this.errorMessage = 'Не вдалося зберегти коктейль у локальну базу даних.';
             }
         },
 
-        
-        // Видалення рецепта з IndexedDB
         async removeDrinkFromDB(id) {
             try {
                 await deleteCocktailFromDB(id);
                 this.recipes = await getAllCocktailsFromDB();
                 saveToLocalStorage(this.recipes);
                 this.storageNotice = '🗑️ Рецепт видалено з IndexedDB.';
+
+                if (this.selectedDrink && this.selectedDrink.id === id) {
+                    if (this.recipes.length > 0) {
+                        this.openDrinkRecipe(this.recipes[0]);
+                    } else {
+                        this.selectedDrink = null;
+                    }
+                }
             } catch (error) {
                 console.error('Помилка видалення з IndexedDB:', error);
                 this.errorMessage = 'Не вдалося видалити рецепт зі сховища.';
             }
         },
 
-        
-        // Завантаження результатів пошуку з TheCocktailDB API (витягує id, name, ingredients, instructions)
-        
         async loadCocktailsFromAPI() {
             if (!this.apiQuery) return;
 
@@ -387,7 +419,6 @@ createApp({
                 this.apiResults = data.drinks.map((item, index) => {
                     const isNonAlcoholic = item.strAlcoholic === 'Non alcoholic';
 
-                    // Збираємо список інгредієнтів із полів strIngredient1..strIngredient15
                     const ingredientsList = [];
                     for (let i = 1; i <= 15; i++) {
                         const ing = item[`strIngredient${i}`];
@@ -397,7 +428,6 @@ createApp({
                         }
                     }
 
-                    // Формуємо об'єкт за моделлю Варіанта 15: id, name, ingredients, instructions
                     return {
                         id: item.idDrink || `api-${Date.now()}-${index}`,
                         name: item.strDrink,
@@ -413,9 +443,14 @@ createApp({
                     };
                 });
 
+                // Одразу показуємо перший знайдений коктейль із анімацією наливання
+                if (this.apiResults.length > 0) {
+                    this.openDrinkRecipe(this.apiResults[0]);
+                }
+
             } catch (error) {
                 if (error.name === 'TypeError' || error.message.includes('Failed to fetch')) {
-                    this.errorMessage = 'Не вдалося з\'єднатися з сервером. Перевірте підключення (Offline). Ви можете переглядати збережені рецепти нижче.';
+                    this.errorMessage = 'Не вдалося з\'єднатися з сервером. Перевірте підключення (Offline).';
                 } else {
                     this.errorMessage = error.message;
                 }

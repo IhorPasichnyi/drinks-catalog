@@ -3,10 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Каталог рецептів напоїв — Варіант 15 (IndexedDB)</title>
+    <title>Каталог рецептів напоїв</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/add-recipe-section.css">
     <link rel="stylesheet" href="css/api-section.css">
+    <link rel="stylesheet" href="css/pour-animation.css">
 
     <!-- Підключення Vue 3 через CDN -->
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
@@ -25,9 +26,10 @@
         </nav>
     </header>
 
-    <div class="layout-container">
-        <main id="app">
-            <!-- Секція пошуку в TheCocktailDB API та збереження в IndexedDB (Варіант 15) -->
+    <!-- Контейнер додатку Vue охоплює main та aside для синхронізації картки й анімації -->
+    <div class="layout-container" id="app">
+        <main>
+            <!-- Секція пошуку в TheCocktailDB API та збереження в IndexedDB -->
             <section id="api-section">
                 <h2>🌐 Пошук коктейлів через TheCocktailDB API</h2>
                 
@@ -45,20 +47,21 @@
                     ⚠️ {{ errorMessage }}
                 </div>
 
-                <!-- Повідомлення про стан IndexedDB / міграції / збереження -->
                 <div v-if="storageNotice" style="background-color: #e6fcf5; color: #087f5b; padding: 10px 12px; border-radius: 6px; border: 1px solid #087f5b; margin-top: 10px;">
                     {{ storageNotice }}
                 </div>
 
-                <!-- Результати пошуку з API з кнопкою «Зберегти рецепт» у IndexedDB -->
+                <!-- Результати пошуку з API -->
                 <div v-if="apiResults.length > 0" style="margin-top: 20px;">
-                    <h3>Результати пошуку з API (натисніть «Зберегти рецепт» для офлайн-доступу):</h3>
+                    <h3>Результати пошуку з API (натисніть на картку, щоб відкрити рецепт та анімацію):</h3>
                     <div class="category-grid">
                         <drink-card 
                             v-for="drink in apiResults" 
                             :key="drink.id"
                             :drink="drink"
+                            :is-selected="selectedDrink && selectedDrink.id === drink.id"
                             mode="api"
+                            @select-drink="openDrinkRecipe"
                             @save-drink="saveApiDrinkToDB"
                         ></drink-card>
                     </div>
@@ -88,7 +91,7 @@
                 </form>
             </section>
 
-            <!-- Форма локального додавання нового рецепта (одразу зберігається в IndexedDB) -->
+            <!-- Форма додавання нового рецепта -->
             <section id="add-recipe-section">
                 <h2>➕ Додати новий рецепт у сховище</h2>
                 <form id="add-recipe-form" @submit.prevent="addRecipe">
@@ -124,7 +127,7 @@
                 </form>
             </section>
 
-            <!-- Секція збережених рецептів (дані з IndexedDB) -->
+            <!-- Секція збережених рецептів (IndexedDB) -->
             <section id="recipes">
                 <h2>Збережені рецепти (IndexedDB)</h2>
 
@@ -138,7 +141,9 @@
                                 v-for="drink in getRecipesByCategory('coffee')" 
                                 :key="drink.id"
                                 :drink="drink"
+                                :is-selected="selectedDrink && selectedDrink.id === drink.id"
                                 mode="saved"
+                                @select-drink="openDrinkRecipe"
                                 @delete-drink="removeDrinkFromDB"
                             ></drink-card>
                         </div>
@@ -151,7 +156,9 @@
                                 v-for="drink in getRecipesByCategory('tea')" 
                                 :key="drink.id"
                                 :drink="drink"
+                                :is-selected="selectedDrink && selectedDrink.id === drink.id"
                                 mode="saved"
+                                @select-drink="openDrinkRecipe"
                                 @delete-drink="removeDrinkFromDB"
                             ></drink-card>
                         </div>
@@ -164,7 +171,9 @@
                                 v-for="drink in getRecipesByCategory('smoothies')" 
                                 :key="drink.id"
                                 :drink="drink"
+                                :is-selected="selectedDrink && selectedDrink.id === drink.id"
                                 mode="saved"
+                                @select-drink="openDrinkRecipe"
                                 @delete-drink="removeDrinkFromDB"
                             ></drink-card>
                         </div>
@@ -177,7 +186,9 @@
                                 v-for="drink in getRecipesByCategory('cocktails')" 
                                 :key="drink.id"
                                 :drink="drink"
+                                :is-selected="selectedDrink && selectedDrink.id === drink.id"
                                 mode="saved"
+                                @select-drink="openDrinkRecipe"
                                 @delete-drink="removeDrinkFromDB"
                             ></drink-card>
                         </div>
@@ -190,7 +201,9 @@
                                 v-for="drink in getRecipesByCategory('lemonades')" 
                                 :key="drink.id"
                                 :drink="drink"
+                                :is-selected="selectedDrink && selectedDrink.id === drink.id"
                                 mode="saved"
+                                @select-drink="openDrinkRecipe"
                                 @delete-drink="removeDrinkFromDB"
                             ></drink-card>
                         </div>
@@ -203,25 +216,49 @@
             </section>
         </main>
 
-        <aside id="recipe-details">
+        <!-- Бокова панель із динамічними деталями рецепта та CSS-анімацією наливання (Варіант 15) -->
+        <aside id="recipe-details" v-if="selectedDrink">
             <h2>Деталі обраного рецепта</h2>
-            <p><strong>Напій:</strong> Класичний капучино</p>
+            <p><strong>Напій:</strong> {{ selectedDrink.name }}</p>
+            <p><strong>Категорія:</strong> {{ selectedDrink.typeText }} ({{ selectedDrink.alcohol ? 'Алкогольний' : 'Безалкогольний' }})</p>
+
+            <!-- Анімована склянка, рівень заповнення якої залежить від даних рецепта -->
+            <div class="drink-glass-wrapper">
+                <div class="drink-glass" :class="{ 'is-pouring': isPouring, 'is-paused': isAnimationPaused }">
+                    <div class="drink-stream" :class="liquidColorClass"></div>
+                    <div 
+                        class="drink-liquid" 
+                        :class="liquidColorClass"
+                        :style="{ transform: 'scaleY(' + fillRatio + ')' }"
+                    ></div>
+                </div>
+
+                <p class="pour-caption">
+                    Наповнення склянки: <strong>{{ Math.round(fillRatio * 100) }}%</strong> 
+                    ({{ selectedDrink.ingredients ? selectedDrink.ingredients.length : 1 }} інгр., {{ selectedDrink.timeMinutes || 5 }} хв)
+                </p>
+
+                <!-- Крок 7–8: Кнопки перезапуску та паузи анімації -->
+                <div class="pour-controls">
+                    <button type="button" class="pour-btn" @click="triggerPourAnimation">
+                        🥤 Налити знову
+                    </button>
+                    <button type="button" class="pour-btn pour-btn--secondary" @click="togglePauseAnimation">
+                        {{ isAnimationPaused ? '▶️ Продовжити' : '⏸️ Пауза' }}
+                    </button>
+                </div>
+            </div>
             
             <section>
                 <h3>Інгредієнти</h3>
                 <ul>
-                    <li>Еспресо — 30 мл</li>
-                    <li>Молоко — 120 мл</li>
+                    <li v-for="(item, idx) in selectedDrink.ingredients" :key="idx">{{ item }}</li>
                 </ul>
             </section>
 
             <section>
                 <h3>Кроки приготування</h3>
-                <ol>
-                    <li>Приготувати порцію еспресо в чашку.</li>
-                    <li>Збити молоко паровиком до глянцевої мікропіни.</li>
-                    <li>Влити молоко в каву, формуючи шар піни.</li>
-                </ol>
+                <p>{{ selectedDrink.instructions }}</p>
             </section>
         </aside>
     </div>
