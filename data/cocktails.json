@@ -1,0 +1,130 @@
+[
+  {
+    "id": "11007",
+    "name": "Margarita",
+    "category": "cocktails",
+    "typeText": "Alcoholic",
+    "badgeClass": "badge--cocktails",
+    "alcohol": true,
+    "timeMinutes": 5,
+    "difficulty": "Середній",
+    "ingredients": [
+      "Tequila (1 1/2 oz)",
+      "Triple sec (1/2 oz)",
+      "Lime juice (1 oz)",
+      "Salt"
+    ],
+    "instructions": "Змочіть краї келиха лаймом і занурте в сіль. Збийте текілу, тріпл-сек і сік лайма в шейкері з льодом та процідіть у келих.",
+    "imgSrc": "assets/img/mojito.jpg"
+  },
+  {
+    "id": "11118",
+    "name": "Blue Margarita",
+    "category": "cocktails",
+    "typeText": "Alcoholic",
+    "badgeClass": "badge--cocktails",
+    "alcohol": true,
+    "timeMinutes": 5,
+    "difficulty": "Середній",
+    "ingredients": [
+      "Tequila (1 1/2 oz)",
+      "Blue Curacao (1 oz)",
+      "Lime juice (1 oz)",
+      "Salt"
+    ],
+    "instructions": "Збийте всі інгредієнти в шейкері з кубиками льоду до охолодження та перелийте в келих із соляною облямівкою.",
+    "imgSrc": "assets/img/mojito.jpg"
+  },
+  {
+    "id": "11000",
+    "name": "Mojito",
+    "category": "cocktails",
+    "typeText": "Alcoholic",
+    "badgeClass": "badge--cocktails",
+    "alcohol": true,
+    "timeMinutes": 7,
+    "difficulty": "Легкий",
+    "ingredients": [
+      "Light rum (2-3 oz)",
+      "Lime (Juice of 1)",
+      "Sugar (2 tsp)",
+      "Mint (2-4 leaves)",
+      "Soda water"
+    ],
+    "instructions": "Розімніть листя м'яти з цукром і соком лайма, додайте ром, заповніть склянку подрібненим льодом і долийте содовою.",
+    "imgSrc": "assets/img/mojito.jpg"
+  },
+  {
+    "id": "12656",
+    "name": "Banana Strawberry Shake",
+    "category": "smoothies",
+    "typeText": "Non alcoholic",
+    "badgeClass": "badge--smoothies",
+    "alcohol": false,
+    "timeMinutes": 4,
+    "difficulty": "Легкий",
+    "ingredients": [
+      "Strawberries (1/2 lb)",
+      "Banana (1 frozen)",
+      "Apple juice (1 cup)",
+      "Honey (1 tbsp)"
+    ],
+    "instructions": "Збийте полуницю, заморожений банан, яблучний сік і мед у блендері до однорідної густої консистенції.",
+    "imgSrc": "assets/img/cappuccino.jpg"
+  },
+  {
+    "id": "12730",
+    "name": "Castillian Hot Chocolate",
+    "category": "coffee",
+    "typeText": "Non alcoholic",
+    "badgeClass": "badge--coffee",
+    "alcohol": false,
+    "timeMinutes": 10,
+    "difficulty": "Легкий",
+    "ingredients": [
+      "Cocoa powder (1/2 cup)",
+      "Sugar (1 cup)",
+      "Cornstarch (7 tsp)",
+      "Water (1/2 liter)",
+      "Milk (1 liter)"
+    ],
+    "instructions": "Змішайте какао, цукор і крохмаль із водою, доведіть до кипіння, влийте гаряче молоко та варіть на повільному вогні 5 хвилин.",
+    "imgSrc": "assets/img/cappuccino.jpg"
+  },
+  {
+    "id": "12776",
+    "name": "Melya",
+    "category": "coffee",
+    "typeText": "Non alcoholic",
+    "badgeClass": "badge--coffee",
+    "alcohol": false,
+    "timeMinutes": 4,
+    "difficulty": "Легкий",
+    "ingredients": [
+      "Espresso (1 shot)",
+      "Honey (1 tsp)",
+      "Unsweetened cocoa powder (1 tsp)"
+    ],
+    "instructions": "Зваріть свіжий еспресо, перемішайте з натуральним медом і присипте зверху какао-порошком.",
+    "imgSrc": "assets/img/cappuccino.jpg"
+  },
+  {
+    "id": "12714",
+    "name": "Kiwi Lemon",
+    "category": "lemonades",
+    "typeText": "Non alcoholic",
+    "badgeClass": "badge--lemonades",
+    "alcohol": false,
+    "timeMinutes": 6,
+    "difficulty": "Легкий",
+    "ingredients": [
+      "Kiwi (1 whole)",
+      "Lemon juice (2 tbsp)",
+      "Sugar syrup (1 tbsp)",
+      "Sparkling water (200 ml)",
+      "Ice"
+    ],
+    "instructions": "Пюруйте очищений ківі з лимонним соком і сиропом, перелийте у високу склянку з льодом та долийте газованою водою.",
+    "imgSrc": "assets/img/matcha.jpg"
+  }
+]

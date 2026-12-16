@@ -2,8 +2,8 @@
 // Каталог рецептів напоїв — Варіант 15
 // ===================================================
 
-const API_SEARCH_URL = 'https://www.thecocktaildb.com/api/json/v1/1/search.php?s=';
-const API_LOOKUP_URL = 'https://www.thecocktaildb.com/api/json/v1/1/lookup.php?i=';
+const API_SEARCH_URL = '/api/cocktails?search=';
+const API_LOOKUP_URL = '/api/cocktails/';
 
 // Ключі localStorage та параметри IndexedDB
 const LS_STORAGE_KEY = 'drinks_catalog_items';
@@ -168,40 +168,10 @@ async function ensureStorageInitialized() {
     }
 }
 
-// Нормалізація об'єкта напою з формату TheCocktailDB API
-function mapApiDrinkToModel(item, index = 0){
-    const isNonAlcoholic = item.strAlcoholic === 'Non alcoholic';
-    const ingredientsList = [];
-
-    for (let i = 1; i <= 15; i++) {
-        const ing = item[`strIngredient${i}`];
-        const measure = item[`strMeasure${i}`];
-        if (ing && ing.trim()){
-            ingredientsList.push(measure && measure.trim() ? `${ing.trim()} (${measure.trim()})` : ing.trim());
-        }
-    }
-
-    return {
-        id: String(item.idDrink || `api-${Date.now()}-${index}`),
-        name: item.strDrink,
-        ingredients: ingredientsList,
-        instructions: item.strInstructions || 'Інструкція приготування відсутня.',
-        category: 'cocktails',
-        typeText: item.strAlcoholic || 'Коктейль',
-        badgeClass: isNonAlcoholic ? 'badge--smoothies' : 'badge--cocktails',
-        alcohol: !isNonAlcoholic,
-        timeMinutes: 5,
-        difficulty: 'Середній',
-        imgSrc: item.strDrinkThumb || 'assets/img/mojito.jpg'
-    };
-}
-
 // Повторно використовувані функції рендеру карток і списків
 
-/**
- * Створення DOM-елемент картки напою з SPA-посиланням на /cocktails/:id
- * та кнопкою дії (зберегти в IndexedDB або видалити)
- */
+/* Створення DOM-елемент картки напою з SPA-посиланням на /cocktails/:id
+   та кнопкою дії (зберегти в IndexedDB або видалити) */
 function createDrinkCardElement(drink, options = {}){
     const { showSaveBtn = false, showDeleteBtn = false, onSave, onDelete } = options;
 
@@ -296,11 +266,9 @@ function renderDrinkListIntoContainer(container, drinks, options = {}){
 }
 
 
-// View-функції для кожного маршруту Варіанта 15
+// View-функції для кожного маршруту
 
-/**
- * Маршрут "/": Головна сторінка (пошук API, фільтр, форма та каталог)
- */
+// Маршрут "/": Головна сторінка (пошук API, фільтр, форма та каталог)
 async function renderHomeView() {
     const appContainer = document.querySelector('#app');
     const savedDrinks = await getAllCocktailsFromDB();
@@ -449,15 +417,16 @@ async function renderHomeView() {
 
         try {
             const response = await fetch(`${API_SEARCH_URL}${encodeURIComponent(query)}`);
-            if (!response.ok) {
+            if (!response.ok){
                 throw new Error(`Помилка сервера: ${response.status}`);
             }
             const data = await response.json();
-            if (!data.drinks) {
-                throw new Error('Рецептів за такою назвою не знайдено');
+
+            if (!data.drinks || data.drinks.length === 0) {
+                throw new Error(`Рецептів за запитом "${query}" не знайдено`);
             }
 
-            appState.apiResults = data.drinks.map((d, idx) => mapApiDrinkToModel(d, idx));
+            appState.apiResults = data.drinks;
             renderDrinkListIntoContainer(apiGrid, appState.apiResults, {
                 showSaveBtn: true,
                 onSave: handleSaveDrink
@@ -505,9 +474,7 @@ async function renderHomeView() {
     });
 }
 
-/**
- * Маршрут "/saved": Збережені рецепти зі сховища "cocktails" для офлайн-перегляду
- */
+// Маршрут "/saved": Збережені рецепти зі сховища "cocktails" для офлайн-перегляду
 async function renderSavedView() {
     const appContainer = document.querySelector('#app');
     const savedDrinks = await getAllCocktailsFromDB();
@@ -553,28 +520,29 @@ async function renderCocktailDetailView(params) {
 
     appContainer.innerHTML = `<section><p>⏳ Завантаження деталей рецепта #${drinkId}...</p></section>`;
 
-    // 1. Пошук рецепта в сховищі "cocktails"
+    // Пошук рецепта в сховищі "cocktails"
     let drink = await getCocktailByIdFromDB(drinkId);
 
-    // 2. Якщо немає в IndexedDB — шукаємо в поточних результатах пошуку API
+    // Якщо немає в IndexedDB — шукаємо в поточних результатах пошуку API
     if (!drink) {
         drink = appState.apiResults.find(item => String(item.id) === String(drinkId));
     }
 
-    // 3. Якщо відкрито пряме посилання на коктейль з API — підтягуємо за ID через lookup.php
-    if (!drink && /^\d+$/.test(drinkId)){
-        try{
+    // Якщо відкрито пряме посилання на коктейль з API — підтягуємо за ID через lookup.php
+    if (!drink){
+        try {
             const resp = await fetch(`${API_LOOKUP_URL}${encodeURIComponent(drinkId)}`);
-            if (resp.ok) {
+            if (resp.ok){
                 const data = await resp.json();
-                if (data.drinks && data.drinks[0]){
-                    drink = mapApiDrinkToModel(data.drinks[0]);
+                if (data.drink){
+                    drink = data.drink;
                 }
             }
         } catch (e){
-            console.error('Помилка завантаження коктейлю за ID:', e);
+            console.error('Помилка завантаження рецепта з локального API:', e);
         }
     }
+
 
     // Якщо напій із таким :id не знайдено — показуємо сторінку 404
     if (!drink){
