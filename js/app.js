@@ -11,35 +11,22 @@
  3. Секрети та HTTPS: приватні ключі в коді відсутні; для деплою обрано GitHub Pages (HTTPS).
 */
 
+// ==========================================================================
+// Додаткове завдання
+// ==========================================================================
+
 const API_SEARCH_URL = '/api/cocktails?search=';
 const API_LOOKUP_URL = '/api/cocktails/';
 
-// Ключі localStorage та параметри IndexedDB
 const LS_STORAGE_KEY = 'drinks_catalog_items';
 const LS_MIGRATED_FLAG = 'drinks_catalog_migrated_to_idb';
 const DB_NAME = 'DrinksCatalogDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'cocktails';
 
-// Функції захисту від XSS
+const { createApp } = Vue;
 
-// Екранування спеціальних HTML-символів перед підстановкою рядків в innerHTML
-function escapeHtml(str){
-    if (str === null || str === undefined){
-        return '';
-    }
-    const map = {
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-    };
-    return String(str).replace(/[&<>"']/g, (ch) => map[ch]);
-}
-
-// Перевірка, що URL зображення не містить небезпечних схем (наприклад, javascript:)
-function sanitizeImageUrl(url){
+function sanitizeImageUrl(url) {
     if (!url){
         return 'assets/img/cappuccino.jpg';
     }
@@ -50,7 +37,6 @@ function sanitizeImageUrl(url){
     return 'assets/img/cappuccino.jpg';
 }
 
-// Базові локальні рецепти
 const DEFAULT_RECIPES = [
     {
         id: 'local-1',
@@ -93,7 +79,6 @@ const DEFAULT_RECIPES = [
     }
 ];
 
-// Стан застосунку в пам'яті (кеш результатів API та фільтрів)
 const appState = {
     apiQuery: 'margarita',
     apiResults: [],
@@ -114,15 +99,15 @@ const categoryMeta = {
 // ==========================================================================
 
 function saveToLocalStorage(items) {
-    try{
+    try {
         localStorage.setItem(LS_STORAGE_KEY, JSON.stringify(items));
-    } catch (e){
+    } catch (e) {
         console.error('Помилка запису в localStorage:', e);
     }
 }
 
 function loadFromLocalStorage() {
-    try{
+    try {
         const raw = localStorage.getItem(LS_STORAGE_KEY);
         return raw ? JSON.parse(raw) : [];
     } catch (e) {
@@ -140,7 +125,7 @@ function openDB() {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
         request.onupgradeneeded = (event) => {
             const db = event.target.result;
-            if (!db.objectStoreNames.contains(STORE_NAME)){
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
                 db.createObjectStore(STORE_NAME, { keyPath: 'id' });
             }
         };
@@ -153,7 +138,7 @@ async function putCocktailToDB(cocktail) {
     const db = await openDB();
     return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put({ ...cocktail });
+        tx.objectStore(STORE_NAME).put(JSON.parse(JSON.stringify(cocktail)));
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
     });
@@ -193,7 +178,6 @@ async function ensureStorageInitialized() {
     try {
         const existing = await getAllCocktailsFromDB();
         const isMigrated = localStorage.getItem(LS_MIGRATED_FLAG) === 'true';
-
         if (existing.length === 0 && !isMigrated) {
             const lsItems = loadFromLocalStorage();
             const initialItems = lsItems.length > 0 ? lsItems : DEFAULT_RECIPES;
@@ -209,502 +193,466 @@ async function ensureStorageInitialized() {
 }
 
 // ==========================================================================
-// Безпечні функції рендеру карток і списків через createElement та textContent
+// Vue 3 Компонент картки напою (DrinkCard)
 // ==========================================================================
 
-function createDrinkCardElement(drink, options = {}) {
-    const { showSaveBtn = false, showDeleteBtn = false, onSave, onDelete } = options;
-
-    const card = document.createElement('article');
-    card.classList.add('recipe-card');
-    if (!drink.alcohol) {
-        card.classList.add('non-alcoholic');
-    }
-    card.dataset.time = `${Number(drink.timeMinutes) || 5} хв`;
-
-    const imgWrapper = document.createElement('div');
-    imgWrapper.classList.add('card-image-wrapper');
-
-    const badge = document.createElement('span');
-    badge.classList.add('badge', drink.badgeClass || 'badge--cocktails');
-    badge.textContent = drink.typeText || 'Коктейлі';
-
-    const img = document.createElement('img');
-    img.src = sanitizeImageUrl(drink.imgSrc);
-    img.alt = `Напій ${drink.name}`;
-
-    imgWrapper.append(badge, img);
-
-    const content = document.createElement('div');
-    content.classList.add('card-content');
-
-    const title = document.createElement('h4');
-    const detailLink = document.createElement('a');
-    detailLink.href = `#/cocktails/${encodeURIComponent(drink.id)}`;
-    detailLink.setAttribute('data-link', '');
-    detailLink.textContent = drink.name;
-    detailLink.style.color = 'inherit';
-    detailLink.style.textDecoration = 'none';
-    title.append(detailLink);
-
-    const meta = document.createElement('div');
-    meta.classList.add('recipe-meta');
-    const timeSpan = document.createElement('span');
-    timeSpan.textContent = `⏱️ ${Number(drink.timeMinutes) || 5} хв`;
-    const dotSpan = document.createElement('span');
-    dotSpan.textContent = '•';
-    const diffSpan = document.createElement('span');
-    diffSpan.textContent = `📊 ${drink.difficulty || 'Легкий'}`;
-    meta.append(timeSpan, ' ', dotSpan, ' ', diffSpan);
-
-    const desc = document.createElement('p');
-    const shortText = drink.instructions
-        ? drink.instructions.slice(0, 95) + (drink.instructions.length > 95 ? '...' : '')
-        : '';
-    desc.textContent = shortText;
-
-    const openBtn = document.createElement('a');
-    openBtn.href = `#/cocktails/${encodeURIComponent(drink.id)}`;
-    openBtn.setAttribute('data-link', '');
-    openBtn.textContent = '📖 Відкрити рецепт';
-    openBtn.style.cssText = 'display: inline-block; margin-top: 10px; padding: 7px 12px; background-color: #2b2d42; color: #fff; border-radius: 6px; text-decoration: none; font-size: 0.85rem; font-weight: 600; text-align: center;';
-
-    content.append(title, meta, desc, openBtn);
-
-    if (showSaveBtn && typeof onSave === 'function') {
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.textContent = '💾 Зберегти рецепт';
-        saveBtn.style.cssText = 'margin-top: 8px; background-color: #2b8a3e; color: #fff; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; width: 100%;';
-        saveBtn.addEventListener('click', () => onSave(drink));
-        content.append(saveBtn);
-    }
-
-    if (showDeleteBtn && typeof onDelete === 'function') {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.textContent = '🗑️ Видалити зі сховища';
-        delBtn.style.cssText = 'margin-top: 8px; background-color: #e03131; color: #fff; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; width: 100%;';
-        delBtn.addEventListener('click', () => onDelete(drink.id));
-        content.append(delBtn);
-    }
-
-    card.append(imgWrapper, content);
-    return card;
-}
-
-function renderDrinkListIntoContainer(container, drinks, options = {}) {
-    container.innerHTML = '';
-    if (!drinks || drinks.length === 0) {
-        const emptyMsg = document.createElement('p');
-        emptyMsg.textContent = 'Список рецептів порожній.';
-        emptyMsg.style.color = '#666';
-        container.append(emptyMsg);
-        return;
-    }
-
-    drinks.forEach(drink => {
-        container.append(createDrinkCardElement(drink, options));
-    });
-}
-
-// ==========================================================================
-// View-функції з захистом від XSS (escapeHtml + textContent)
-// ==========================================================================
-
-async function renderHomeView() {
-    const appContainer = document.querySelector('#app');
-    const savedDrinks = await getAllCocktailsFromDB();
-
-    // Використовуємо escapeHtml для значення appState.apiQuery в атрибуті value
-    appContainer.innerHTML = `
-        <section id="api-section">
-            <h2>🌐 Пошук коктейлів через локальний API</h2>
-            <div class="api-controls">
-                <input type="text" id="api-search-input" placeholder="Введіть назву (наприклад: margarita, mojito)" value="${escapeHtml(appState.apiQuery)}">
-                <button id="fetch-api-btn" type="button">🔍 Шукати в API</button>
-                <button id="refresh-api-btn" type="button">🔄 Оновити</button>
+const DrinkCard = {
+    name: 'DrinkCard',
+    props: {
+        drink: { type: Object, required: true },
+        showSave: { type: Boolean, default: false },
+        showDelete: { type: Boolean, default: false }
+    },
+    emits: ['save-drink', 'delete-drink'],
+    computed: {
+        safeImage() {
+            return sanitizeImageUrl(this.drink.imgSrc);
+        },
+        detailHref() {
+            return `#/cocktails/${encodeURIComponent(this.drink.id)}`;
+        },
+        shortInstructions() {
+            const text = this.drink.instructions || '';
+            return text.length > 95 ? text.slice(0, 95) + '...' : text;
+        }
+    },
+    template: `
+        <article class="recipe-card" :class="{ 'non-alcoholic': !drink.alcohol }" :data-time="(drink.timeMinutes || 5) + ' хв'">
+            <div class="card-image-wrapper">
+                <span class="badge" :class="drink.badgeClass || 'badge--cocktails'">{{ drink.typeText || 'Коктейлі' }}</span>
+                <img :src="safeImage" :alt="'Напій ' + drink.name">
             </div>
-            <div id="loading-indicator" style="display: none;">⏳ Завантаження даних з сервера...</div>
-            <div id="error-message" style="display: none;"></div>
-            <div id="storage-notice" style="display: none; background-color: #e6fcf5; color: #087f5b; padding: 10px 12px; border-radius: 6px; border: 1px solid #087f5b; margin-top: 10px;"></div>
-            <div id="api-results-wrapper" style="margin-top: 16px;">
-                <div id="api-results-grid" class="category-grid"></div>
+            <div class="card-content">
+                <h4>
+                    <a :href="detailHref" data-link class="card-title-link">{{ drink.name }}</a>
+                </h4>
+                <div class="recipe-meta">
+                    <span>⏱️ {{ drink.timeMinutes || 5 }} хв</span>
+                    <span>•</span>
+                    <span>📊 {{ drink.difficulty || 'Легкий' }}</span>
+                </div>
+                <p>{{ shortInstructions }}</p>
+                <a :href="detailHref" data-link class="btn-open-recipe">📖 Відкрити рецепт</a>
+                <button v-if="showSave" type="button" class="btn-save-recipe" @click="$emit('save-drink', drink)">
+                    💾 Зберегти рецепт
+                </button>
+                <button v-if="showDelete" type="button" class="btn-delete-recipe" @click="$emit('delete-drink', drink.id)">
+                    🗑️ Видалити зі сховища
+                </button>
             </div>
-        </section>
+        </article>
+    `
+};
 
-        <section id="filters">
-            <h2>🔍 Фільтр каталогу</h2>
-            <form id="filter-form">
-                <label for="type-select">Тип напою:</label>
-                <select id="type-select">
-                    <option value="all" ${appState.selectedCategory === 'all' ? 'selected' : ''}>Усі категорії</option>
-                    <option value="coffee" ${appState.selectedCategory === 'coffee' ? 'selected' : ''}>Кава</option>
-                    <option value="tea" ${appState.selectedCategory === 'tea' ? 'selected' : ''}>Чай</option>
-                    <option value="smoothies" ${appState.selectedCategory === 'smoothies' ? 'selected' : ''}>Смузі та фреші</option>
-                    <option value="cocktails" ${appState.selectedCategory === 'cocktails' ? 'selected' : ''}>Коктейлі</option>
-                    <option value="lemonades" ${appState.selectedCategory === 'lemonades' ? 'selected' : ''}>Лимонади</option>
-                </select>
+// ==========================================================================
+// Vue 3 Компонент головної сторінки (HomeView)
+// ==========================================================================
 
-                <div style="margin-top: 10px;">
-                    <label for="non-alcoholic-filter">
-                        <input type="checkbox" id="non-alcoholic-filter" ${appState.onlyNonAlcoholic ? 'checked' : ''}>
-                        Лише безалкогольні
-                    </label>
+const HomeView = {
+    name: 'HomeView',
+    components: { DrinkCard },
+    data() {
+        return {
+            apiQuery: appState.apiQuery,
+            apiResults: appState.apiResults,
+            recipes: [],
+            selectedCategory: appState.selectedCategory,
+            onlyNonAlcoholic: appState.onlyNonAlcoholic,
+            isLoading: false,
+            errorMessage: '',
+            storageNotice: '',
+            newRecipe: {
+                name: '',
+                category: 'coffee',
+                timeMinutes: 5,
+                instructions: '',
+                alcohol: false
+            }
+        };
+    },
+    computed: {
+        filteredRecipes() {
+            return this.recipes.filter(item => {
+                const matchAlc = this.onlyNonAlcoholic ? !item.alcohol : true;
+                const matchCat = this.selectedCategory === 'all' ? true : item.category === this.selectedCategory;
+                return matchAlc && matchCat;
+            });
+        },
+        nonAlcoholicCount() {
+            return this.filteredRecipes.filter(i => !i.alcohol).length;
+        }
+    },
+    async mounted() {
+        this.recipes = await getAllCocktailsFromDB();
+    },
+    methods: {
+        syncFilterState() {
+            appState.selectedCategory = this.selectedCategory;
+            appState.onlyNonAlcoholic = this.onlyNonAlcoholic;
+        },
+        async searchApi() {
+            const query = this.apiQuery.trim();
+            if (!query) return;
+            appState.apiQuery = query;
+            this.isLoading = true;
+            this.errorMessage = '';
+
+            try {
+                const response = await fetch(`${API_SEARCH_URL}${encodeURIComponent(query)}`);
+                if (!response.ok) {
+                    const errBody = await response.json().catch(() => ({}));
+                    throw new Error(errBody.error || `Помилка сервера: ${response.status}`);
+                }
+                const data = await response.json();
+                if (!data.drinks || data.drinks.length === 0) {
+                    throw new Error(`Рецептів за запитом "${query}" не знайдено`);
+                }
+                this.apiResults = data.drinks;
+                appState.apiResults = data.drinks;
+            } catch (err) {
+                this.errorMessage = err.message;
+            } finally {
+                this.isLoading = false;
+            }
+        },
+        async saveDrink(drink) {
+            await putCocktailToDB(drink);
+            this.recipes = await getAllCocktailsFromDB();
+            saveToLocalStorage(this.recipes);
+            this.storageNotice = `💾 Рецепт «${drink.name}» збережено в IndexedDB!`;
+        },
+        async addRecipe() {
+            const meta = categoryMeta[this.newRecipe.category] || { typeText: 'Напій', badgeClass: 'badge--coffee' };
+            const newDrink = {
+                id: `custom-${Date.now()}`,
+                name: this.newRecipe.name.trim(),
+                category: this.newRecipe.category,
+                typeText: meta.typeText,
+                badgeClass: meta.badgeClass,
+                alcohol: this.newRecipe.alcohol,
+                timeMinutes: Number(this.newRecipe.timeMinutes),
+                difficulty: 'Легкий',
+                ingredients: ['Авторські інгредієнти за смаком'],
+                instructions: this.newRecipe.instructions.trim() || 'Домашній авторський рецепт.',
+                imgSrc: 'assets/img/cappuccino.jpg'
+            };
+
+            await putCocktailToDB(newDrink);
+            this.recipes = await getAllCocktailsFromDB();
+            saveToLocalStorage(this.recipes);
+            this.storageNotice = `✅ Рецепт «${newDrink.name}» додано до каталогу та IndexedDB!`;
+
+            this.newRecipe = { name: '', category: 'coffee', timeMinutes: 5, instructions: '', alcohol: false };
+        }
+    },
+    template: `
+        <div>
+            <section id="api-section">
+                <h2>🌐 Пошук коктейлів через локальний API</h2>
+                <div class="api-controls">
+                    <input type="text" v-model.trim="apiQuery" placeholder="Введіть назву (наприклад: margarita, mojito)">
+                    <button type="button" @click="searchApi" :disabled="isLoading">🔍 Шукати в API</button>
+                    <button type="button" @click="searchApi" :disabled="isLoading">🔄 Оновити</button>
                 </div>
-            </form>
-        </section>
+                <div id="loading-indicator" v-if="isLoading">⏳ Завантаження даних з сервера...</div>
+                <div id="error-message" v-if="errorMessage">⚠️ {{ errorMessage }}</div>
+                <div class="storage-notice" v-if="storageNotice">{{ storageNotice }}</div>
 
-        <section id="add-recipe-section">
-            <h2>➕ Додати новий рецепт у сховище</h2>
-            <form id="add-recipe-form">
-                <div>
-                    <label for="recipe-name">Назва рецепта:</label>
-                    <input type="text" id="recipe-name" required placeholder="Наприклад: Лимонад з імбиром">
+                <div class="mt-16" v-if="apiResults.length > 0">
+                    <div class="category-grid">
+                        <drink-card
+                            v-for="drink in apiResults"
+                            :key="drink.id"
+                            :drink="drink"
+                            :show-save="true"
+                            @save-drink="saveDrink"
+                        ></drink-card>
+                    </div>
                 </div>
-                <div>
-                    <label for="recipe-type">Категорія:</label>
-                    <select id="recipe-type" required>
+            </section>
+
+            <section id="filters">
+                <h2>🔍 Фільтр каталогу</h2>
+                <form @submit.prevent>
+                    <label for="type-select">Тип напою:</label>
+                    <select id="type-select" v-model="selectedCategory" @change="syncFilterState">
+                        <option value="all">Усі категорії</option>
                         <option value="coffee">Кава</option>
                         <option value="tea">Чай</option>
                         <option value="smoothies">Смузі та фреші</option>
                         <option value="cocktails">Коктейлі</option>
                         <option value="lemonades">Лимонади</option>
                     </select>
+                    <div class="mt-10">
+                        <label for="non-alcoholic-filter">
+                            <input type="checkbox" id="non-alcoholic-filter" v-model="onlyNonAlcoholic" @change="syncFilterState">
+                            Лише безалкогольні
+                        </label>
+                    </div>
+                </form>
+            </section>
+
+            <section id="add-recipe-section">
+                <h2>➕ Додати новий рецепт у сховище</h2>
+                <form id="add-recipe-form" @submit.prevent="addRecipe">
+                    <div>
+                        <label for="recipe-name">Назва рецепта:</label>
+                        <input type="text" id="recipe-name" v-model="newRecipe.name" required placeholder="Наприклад: Лимонад з імбиром">
+                    </div>
+                    <div>
+                        <label for="recipe-type">Категорія:</label>
+                        <select id="recipe-type" v-model="newRecipe.category" required>
+                            <option value="coffee">Кава</option>
+                            <option value="tea">Чай</option>
+                            <option value="smoothies">Смузі та фреші</option>
+                            <option value="cocktails">Коктейлі</option>
+                            <option value="lemonades">Лимонади</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="recipe-time">Час приготування (хв):</label>
+                        <input type="number" id="recipe-time" v-model.number="newRecipe.timeMinutes" min="1" required>
+                    </div>
+                    <div>
+                        <label for="recipe-instructions">Інструкція приготування:</label>
+                        <input type="text" id="recipe-instructions" v-model="newRecipe.instructions" required placeholder="Опишіть кроки приготування">
+                    </div>
+                    <div>
+                        <label for="recipe-alcohol">
+                            <input type="checkbox" id="recipe-alcohol" v-model="newRecipe.alcohol">
+                            Містить алкоголь
+                        </label>
+                    </div>
+                    <button type="submit">Зберегти рецепт</button>
+                </form>
+            </section>
+
+            <section id="recipes">
+                <div class="section-header-row">
+                    <h2>Каталог напоїв</h2>
+                    <a href="#/saved" data-link class="link-accent">Перейти до збережених рецептів ({{ recipes.length }}) →</a>
                 </div>
-                <div>
-                    <label for="recipe-time">Час приготування (хв):</label>
-                    <input type="number" id="recipe-time" min="1" value="5" required>
+                <p id="drinks-count">Безалкогольних рецептів: {{ nonAlcoholicCount }} | Показано: {{ filteredRecipes.length }}</p>
+                <div class="category-grid" v-if="filteredRecipes.length > 0">
+                    <drink-card v-for="drink in filteredRecipes" :key="drink.id" :drink="drink"></drink-card>
                 </div>
-                <div>
-                    <label for="recipe-instructions">Інструкція приготування (instructions):</label>
-                    <input type="text" id="recipe-instructions" required placeholder="Опишіть кроки приготування напою">
-                </div>
-                <div>
-                    <label for="recipe-alcohol">
-                        <input type="checkbox" id="recipe-alcohol">
-                        Містить алкоголь
-                    </label>
-                </div>
-                <button type="submit">Зберегти рецепт</button>
-            </form>
-        </section>
+                <p class="text-muted" v-else>Список рецептів порожній.</p>
+            </section>
+        </div>
+    `
+};
 
-        <section id="recipes">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                <h2>Каталог напоїв</h2>
-                <a href="#/saved" data-link style="color: #E85D04; font-weight: 600;">Перейти до збережених рецептів (${savedDrinks.length}) →</a>
-            </div>
-            <p id="drinks-count"></p>
-            <div id="catalog-grid" class="category-grid"></div>
-        </section>
-    `;
+// ==========================================================================
+// Vue 3 Компонент збережених рецептів (SavedView)
+// ==========================================================================
 
-    const noticeEl = document.querySelector('#storage-notice');
-    const showNotice = (text) => {
-        noticeEl.textContent = text;
-        noticeEl.style.display = 'block';
-    };
-
-    const handleSaveDrink = async (drink) => {
-        await putCocktailToDB(drink);
-        const updated = await getAllCocktailsFromDB();
-        saveToLocalStorage(updated);
-        showNotice(`💾 Рецепт «${drink.name}» збережено в IndexedDB!`);
-    };
-
-    const apiGrid = document.querySelector('#api-results-grid');
-    if (appState.apiResults.length > 0){
-        renderDrinkListIntoContainer(apiGrid, appState.apiResults, {
-            showSaveBtn: true,
-            onSave: handleSaveDrink
-        });
-    }
-
-    const updateCatalogGrid = async () => {
-        const allItems = await getAllCocktailsFromDB();
-        const filtered = allItems.filter(item => {
-            const matchAlc = appState.onlyNonAlcoholic ? !item.alcohol : true;
-            const matchCat = appState.selectedCategory === 'all' ? true : item.category === appState.selectedCategory;
-            return matchAlc && matchCat;
-        });
-
-        const nonAlcCount = filtered.filter(i => !i.alcohol).length;
-        document.querySelector('#drinks-count').textContent = `Безалкогольних рецептів: ${nonAlcCount} | Показано: ${filtered.length}`;
-        renderDrinkListIntoContainer(document.querySelector('#catalog-grid'), filtered);
-    };
-
-    await updateCatalogGrid();
-
-    document.querySelector('#type-select').addEventListener('change', (e) => {
-        appState.selectedCategory = e.target.value;
-        updateCatalogGrid();
-    });
-
-    document.querySelector('#non-alcoholic-filter').addEventListener('change', (e) => {
-        appState.onlyNonAlcoholic = e.target.checked;
-        updateCatalogGrid();
-    });
-
-    const runApiSearch = async () => {
-        const input = document.querySelector('#api-search-input');
-        const query = input.value.trim();
-        if (!query) {
-            return;
-        }
-        appState.apiQuery = query;
-
-        const loader = document.querySelector('#loading-indicator');
-        const errBox = document.querySelector('#error-message');
-        loader.style.display = 'block';
-        errBox.style.display = 'none';
-
-        try {
-            const response = await fetch(`${API_SEARCH_URL}${encodeURIComponent(query)}`);
-            if (!response.ok){
-                throw new Error(`Помилка сервера: ${response.status}`);
-            }
-            const data = await response.json();
-
-            if (!data.drinks || data.drinks.length === 0){
-                throw new Error(`Рецептів за запитом "${query}" не знайдено`);
-            }
-
-            appState.apiResults = data.drinks;
-            renderDrinkListIntoContainer(apiGrid, appState.apiResults, {
-                showSaveBtn: true,
-                onSave: handleSaveDrink
-            });
-        } catch (err) {
-            errBox.textContent = `⚠️ ${err.message}`;
-            errBox.style.display = 'block';
-        } finally {
-            loader.style.display = 'none';
-        }
-    };
-
-    document.querySelector('#fetch-api-btn').addEventListener('click', runApiSearch);
-    document.querySelector('#refresh-api-btn').addEventListener('click', runApiSearch);
-
-    document.querySelector('#add-recipe-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const name = document.querySelector('#recipe-name').value.trim();
-        const category = document.querySelector('#recipe-type').value;
-        const timeMinutes = Number(document.querySelector('#recipe-time').value);
-        const instructions = document.querySelector('#recipe-instructions').value.trim();
-        const alcohol = document.querySelector('#recipe-alcohol').checked;
-        const meta = categoryMeta[category] || { typeText: 'Напій', badgeClass: 'badge--coffee' };
-
-        const newDrink = {
-            id: `custom-${Date.now()}`,
-            name,
-            category,
-            typeText: meta.typeText,
-            badgeClass: meta.badgeClass,
-            alcohol,
-            timeMinutes,
-            difficulty: 'Легкий',
-            ingredients: ['Авторські інгредієнти за смаком'],
-            instructions: instructions || 'Домашній авторський рецепт.',
-            imgSrc: 'assets/img/cappuccino.jpg'
+const SavedView = {
+    name: 'SavedView',
+    components: { DrinkCard },
+    data() {
+        return {
+            savedDrinks: []
         };
-
-        await putCocktailToDB(newDrink);
-        const updated = await getAllCocktailsFromDB();
-        saveToLocalStorage(updated);
-        e.target.reset();
-        showNotice(`✅ Рецепт «${newDrink.name}» додано до каталогу та IndexedDB!`);
-        await updateCatalogGrid();
-    });
-}
-
-async function renderSavedView() {
-    const appContainer = document.querySelector('#app');
-    const savedDrinks = await getAllCocktailsFromDB();
-
-    appContainer.innerHTML = `
-        <section id="recipes">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
-                <h2>💾 Збережені рецепти (IndexedDB — сховище "cocktails")</h2>
-                <a href="#/" data-link style="padding: 8px 14px; background-color: #2b2d42; color: #fff; border-radius: 6px; text-decoration: none; font-weight: 600;">
-                    ← Повернутися до пошуку
-                </a>
-            </div>
-            <p id="saved-summary" style="margin-bottom: 16px; font-weight: 600;">
-                Всього збережено рецептів для офлайн-доступу: ${savedDrinks.length}
-            </p>
-            <div id="saved-drinks-grid" class="category-grid"></div>
-        </section>
-    `;
-
-    const grid = document.querySelector('#saved-drinks-grid');
-
-    const handleDeleteDrink = async (id) => {
-        await deleteCocktailFromDB(id);
-        const updated = await getAllCocktailsFromDB();
-        saveToLocalStorage(updated);
-        renderSavedView();
-    };
-
-    renderDrinkListIntoContainer(grid, savedDrinks, {
-        showDeleteBtn: true,
-        onDelete: handleDeleteDrink
-    });
-}
-
-
-// Сторінка деталей рецепта /cocktails/:id — усі користувацькі поля екрановані через escapeHtml()
-async function renderCocktailDetailView(params) {
-    const appContainer = document.querySelector('#app');
-    const drinkId = decodeURIComponent(params.id);
-
-    appContainer.innerHTML = `<section><p>⏳ Завантаження деталей рецепта #${escapeHtml(drinkId)}...</p></section>`;
-
-    let drink = await getCocktailByIdFromDB(drinkId);
-
-    if (!drink){
-        drink = appState.apiResults.find(item => String(item.id) === String(drinkId));
-    }
-
-    if (!drink){
-        try {
-            const resp = await fetch(`${API_LOOKUP_URL}${encodeURIComponent(drinkId)}`);
-            if (resp.ok){
-                const data = await resp.json();
-                if (data.drink){
-                    drink = data.drink;
-                }
-            }
-        } catch (e){
-            console.error('Помилка завантаження рецепта з локального API:', e);
+    },
+    async mounted() {
+        this.savedDrinks = await getAllCocktailsFromDB();
+    },
+    methods: {
+        async deleteDrink(id) {
+            await deleteCocktailFromDB(id);
+            this.savedDrinks = await getAllCocktailsFromDB();
+            saveToLocalStorage(this.savedDrinks);
         }
-    }
+    },
+    template: `
+        <section id="recipes">
+            <div class="section-header-row mb-16">
+                <h2>💾 Збережені рецепти (IndexedDB — сховище "cocktails")</h2>
+                <a href="#/" data-link class="btn-back">← Повернутися до пошуку</a>
+            </div>
+            <p class="mb-16 fw-600">Всього збережено рецептів для офлайн-доступу: {{ savedDrinks.length }}</p>
+            <div class="category-grid" v-if="savedDrinks.length > 0">
+                <drink-card
+                    v-for="drink in savedDrinks"
+                    :key="drink.id"
+                    :drink="drink"
+                    :show-delete="true"
+                    @delete-drink="deleteDrink"
+                ></drink-card>
+            </div>
+            <p class="text-muted" v-else>Список збережених рецептів порожній.</p>
+        </section>
+    `
+};
 
-    if (!drink){
-        renderNotFoundView();
-        return;
-    }
+// ==========================================================================
+// Vue 3 Компонент сторінки деталей (CocktailDetailView) з CSS-анімацією
+// ==========================================================================
 
-    const ingredientsCount = drink.ingredients ? drink.ingredients.length : 2;
-    const fillRatio = Math.min(0.92, Math.max(0.45, 0.40 + ingredientsCount * 0.08 + (drink.timeMinutes || 5) * 0.015)).toFixed(2);
-    const liquidClass = `liquid--${escapeHtml(drink.category || 'cocktails')}`;
+const CocktailDetailView = {
+    name: 'CocktailDetailView',
+    props: {
+        id: { type: String, required: true }
+    },
+    data() {
+        return {
+            drink: null,
+            isLoading: true,
+            isPouring: false,
+            pourLevelClass: 'pour-level-0',
+            storageNotice: ''
+        };
+    },
+    computed: {
+        safeImage() {
+            return sanitizeImageUrl(this.drink ? this.drink.imgSrc : '');
+        },
+        liquidColorClass() {
+            return `liquid--${this.drink ? (this.drink.category || 'cocktails') : 'cocktails'}`;
+        },
+        targetFillPercent() {
+            if (!this.drink) return 50;
+            const count = this.drink.ingredients ? this.drink.ingredients.length : 2;
+            const time = Number(this.drink.timeMinutes) || 5;
+            const raw = Math.min(0.95, Math.max(0.45, 0.40 + count * 0.08 + time * 0.015));
+            // Округлюємо до найближчого кроку 5% для дискретного CSS-класу (.pour-level-XX)
+            return Math.round((raw * 100) / 5) * 5;
+        }
+    },
+    async mounted() {
+        const drinkId = decodeURIComponent(this.id);
+        let found = await getCocktailByIdFromDB(drinkId);
 
-    // Кожен інгредієнт пропускається через escapeHtml()
-    const ingredientsHtml = (drink.ingredients && drink.ingredients.length > 0)
-        ? drink.ingredients.map(i => `<li>${escapeHtml(i)}</li>`).join('')
-        : '<li>Інгредієнти не вказано</li>';
+        if (!found) {
+            found = appState.apiResults.find(item => String(item.id) === String(drinkId));
+        }
 
-    // Усі текстові поля рецепта (name, typeText, id, instructions) захищені через escapeHtml()
-    appContainer.innerHTML = `
-        <section style="background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08);">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 20px;">
-                <a href="#/" data-link style="padding: 8px 14px; background-color: #2b2d42; color: #fff; border-radius: 6px; text-decoration: none; font-weight: 600;">
-                    ← Назад до каталогу
-                </a>
-                <button id="detail-save-btn" type="button" style="padding: 8px 16px; background-color: #2b8a3e; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+        if (!found) {
+            try {
+                const resp = await fetch(`${API_LOOKUP_URL}${encodeURIComponent(drinkId)}`);
+                if (resp.ok) {
+                    const data = await resp.json();
+                    if (data.drink) found = data.drink;
+                }
+            } catch (e) {
+                console.error('Помилка завантаження рецепта:', e);
+            }
+        }
+
+        this.drink = found || null;
+        this.isLoading = false;
+
+        if (this.drink) {
+            this.triggerPour();
+        }
+    },
+    methods: {
+        triggerPour() {
+            this.isPouring = false;
+            this.pourLevelClass = 'pour-level-0';
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    this.isPouring = true;
+                    this.pourLevelClass = `pour-level-${this.targetFillPercent}`;
+                });
+            });
+        },
+        async saveCurrentDrink() {
+            if (!this.drink) return;
+            await putCocktailToDB(this.drink);
+            const updated = await getAllCocktailsFromDB();
+            saveToLocalStorage(updated);
+            this.storageNotice = `💾 Рецепт «${this.drink.name}» збережено в IndexedDB!`;
+        }
+    },
+    template: `
+        <section class="detail-card" v-if="isLoading">
+            <p>⏳ Завантаження деталей рецепта #{{ id }}...</p>
+        </section>
+
+        <section class="detail-card" v-else-if="drink">
+            <div class="section-header-row mb-20">
+                <a href="#/" data-link class="btn-back">← Назад до каталогу</a>
+                <button type="button" class="btn-save-recipe btn-save-recipe--inline" @click="saveCurrentDrink">
                     💾 Зберегти в IndexedDB
                 </button>
             </div>
 
-            <div id="detail-notice" style="display: none; background-color: #e6fcf5; color: #087f5b; padding: 10px 12px; border-radius: 6px; border: 1px solid #087f5b; margin-bottom: 16px;"></div>
+            <div class="storage-notice storage-notice--detail" v-if="storageNotice">{{ storageNotice }}</div>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; align-items: start;">
+            <div class="detail-grid">
                 <div>
-                    <img src="${sanitizeImageUrl(drink.imgSrc)}" alt="${escapeHtml(drink.name)}" style="width: 100%; max-height: 340px; object-fit: cover; border-radius: 10px;">
-                    
+                    <img :src="safeImage" :alt="drink.name" class="detail-image">
                     <div class="drink-glass-wrapper">
-                        <div class="drink-glass" id="detail-glass">
-                            <div class="drink-stream ${liquidClass}"></div>
-                            <div class="drink-liquid ${liquidClass}" id="detail-liquid" style="transform: scaleY(0);"></div>
+                        <div class="drink-glass" :class="{ 'is-pouring': isPouring }">
+                            <div class="drink-stream" :class="liquidColorClass"></div>
+                            <div class="drink-liquid" :class="[liquidColorClass, pourLevelClass]"></div>
                         </div>
-                        <p class="pour-caption">Наповнення келиха: <strong>${Math.round(fillRatio * 100)}%</strong></p>
+                        <p class="pour-caption">Наповнення келиха: <strong>{{ targetFillPercent }}%</strong></p>
                         <div class="pour-controls">
-                            <button type="button" class="pour-btn" id="replay-pour-btn">🥤 Налити знову</button>
+                            <button type="button" class="pour-btn" @click="triggerPour">🥤 Налити знову</button>
                         </div>
                     </div>
                 </div>
 
                 <div>
-                    <span class="badge ${escapeHtml(drink.badgeClass || 'badge--cocktails')}">${escapeHtml(drink.typeText || 'Коктейль')}</span>
-                    <h2 style="margin-top: 10px;">${escapeHtml(drink.name)}</h2>
-                    <p style="color: #555; margin-bottom: 16px;">
-                        <strong>ID рецепта:</strong> <code>${escapeHtml(drink.id)}</code> | 
-                        <strong>Тип:</strong> ${drink.alcohol ? 'Алкогольний' : 'Безалкогольний'} | 
-                        <strong>Час:</strong> ${Number(drink.timeMinutes) || 5} хв
+                    <span class="badge" :class="drink.badgeClass || 'badge--cocktails'">{{ drink.typeText || 'Коктейль' }}</span>
+                    <h2 class="detail-title">{{ drink.name }}</h2>
+                    <p class="detail-meta">
+                        <strong>ID рецепта:</strong> <code>{{ drink.id }}</code> |
+                        <strong>Тип:</strong> {{ drink.alcohol ? 'Алкогольний' : 'Безалкогольний' }} |
+                        <strong>Час:</strong> {{ drink.timeMinutes || 5 }} хв
                     </p>
 
                     <h3>Інгредієнти (ingredients)</h3>
-                    <ul style="margin: 10px 0 20px 20px; line-height: 1.6;">
-                        ${ingredientsHtml}
+                    <ul class="detail-ingredients">
+                        <li v-for="(item, idx) in (drink.ingredients || ['Інгредієнти не вказано'])" :key="idx">{{ item }}</li>
                     </ul>
 
                     <h3>Інструкція приготування (instructions)</h3>
-                    <p style="line-height: 1.6; background: #f8f9fa; padding: 14px; border-radius: 8px; border-left: 4px solid #E85D04;">
-                        ${escapeHtml(drink.instructions)}
-                    </p>
+                    <p class="detail-instructions">{{ drink.instructions }}</p>
                 </div>
             </div>
         </section>
-    `;
 
-    const triggerPour = () => {
-        const glass = document.querySelector('#detail-glass');
-        const liquid = document.querySelector('#detail-liquid');
-        if (!glass || !liquid){
-            return;
-        }
-        glass.classList.remove('is-pouring');
-        liquid.style.transform = 'scaleY(0)';
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-                glass.classList.add('is-pouring');
-                liquid.style.transform = `scaleY(${fillRatio})`;
-            });
-        });
-    };
-
-    triggerPour();
-    document.querySelector('#replay-pour-btn').addEventListener('click', triggerPour);
-
-    document.querySelector('#detail-save-btn').addEventListener('click', async () => {
-        await putCocktailToDB(drink);
-        const updated = await getAllCocktailsFromDB();
-        saveToLocalStorage(updated);
-        const notice = document.querySelector('#detail-notice');
-        notice.textContent = `💾 Рецепт «${drink.name}» збережено в IndexedDB!`;
-        notice.style.display = 'block';
-    });
-}
-
-// Сторінка 404 — шлях location.hash екрановано через escapeHtml()
-function renderNotFoundView() {
-    const appContainer = document.querySelector('#app');
-    appContainer.innerHTML = `
-        <section style="text-align: center; padding: 48px 20px; background: #fff; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08);">
-            <h2 style="font-size: 2rem; color: #9D0208; margin-bottom: 12px;">404 — Сторінку не знайдено</h2>
-            <p style="color: #555; margin-bottom: 24px;">
-                Маршрут <code>${escapeHtml(location.hash || '/')}</code> не існує в нашому застосунку.
-            </p>
-            <a href="#/" data-link style="display: inline-block; padding: 10px 20px; background-color: #E85D04; color: #fff; border-radius: 6px; text-decoration: none; font-weight: 600;">
-                🏠 Повернутися на головну
-            </a>
+        <section class="not-found-section" v-else>
+            <h2 class="not-found-title">404 — Рецепт не знайдено</h2>
+            <p class="not-found-text">Рецепт із ідентифікатором <code>{{ id }}</code> не існує.</p>
+            <a href="#/" data-link class="btn-home">🏠 Повернутися на головну</a>
         </section>
-    `;
-}
+    `
+};
 
 // ==========================================================================
-// Таблиця маршрутів та клієнтський роутер
+// Vue 3 Компонент сторінки 404 (NotFoundView)
+// ==========================================================================
+
+const NotFoundView = {
+    name: 'NotFoundView',
+    props: {
+        path: { type: String, default: '/' }
+    },
+    template: `
+        <section class="not-found-section">
+            <h2 class="not-found-title">404 — Сторінку не знайдено</h2>
+            <p class="not-found-text">Маршрут <code>{{ path }}</code> не існує в нашому застосунку.</p>
+            <a href="#/" data-link class="btn-home">🏠 Повернутися на головну</a>
+        </section>
+    `
+};
+
+// ==========================================================================
+// Клієнтський SPA-роутер із коректним unmount() попереднього Vue-додатку
 // ==========================================================================
 
 const routes = [
-    { path: '/', view: renderHomeView },
-    { path: '/saved', view: renderSavedView },
-    { path: '/cocktails/:id', view: renderCocktailDetailView }
+    { path: '/', component: HomeView },
+    { path: '/saved', component: SavedView },
+    { path: '/cocktails/:id', component: CocktailDetailView }
 ];
 
 function matchRoute(path) {
     const pathParts = path.split('/').filter(Boolean);
-
     for (const route of routes) {
         const routeParts = route.path.split('/').filter(Boolean);
         if (routeParts.length !== pathParts.length) continue;
@@ -718,45 +666,45 @@ function matchRoute(path) {
             return part === pathParts[i];
         });
 
-        if (isMatch) {
-            return { view: route.view, params };
-        }
+        if (isMatch) return { component: route.component, params };
     }
-
     return null;
 }
 
 function updateActiveNavLink(currentPath) {
     const navHome = document.querySelector('#nav-home');
     const navSaved = document.querySelector('#nav-saved');
-    if (navHome) {
-        navHome.style.textDecoration = currentPath === '/' ? 'underline' : 'none';
-    }
-    if (navSaved) {
-        navSaved.style.textDecoration = currentPath === '/saved' ? 'underline' : 'none';
-    }
+    if (navHome) navHome.classList.toggle('nav-link--active', currentPath === '/');
+    if (navSaved) navSaved.classList.toggle('nav-link--active', currentPath === '/saved');
 }
+
+let activeVueApp = null;
 
 async function router() {
     await ensureStorageInitialized();
 
-    const rawHash = location.hash.slice(1);
-    const currentPath = rawHash || '/';
-
+    const currentPath = location.hash.slice(1) || '/';
     updateActiveNavLink(currentPath);
+
+    if (activeVueApp){
+        activeVueApp.unmount();
+        activeVueApp = null;
+    }
 
     const matched = matchRoute(currentPath);
     if (matched) {
-        await matched.view(matched.params);
+        activeVueApp = createApp(matched.component, matched.params);
     } else {
-        renderNotFoundView();
+        activeVueApp = createApp(NotFoundView, { path: location.hash || '/' });
     }
+
+    activeVueApp.mount('#app');
 }
 
 function navigate(href) {
-    if (location.hash === href) {
+    if (location.hash === href){
         router();
-    } else {
+    } else{
         location.hash = href;
     }
 }
@@ -766,10 +714,8 @@ document.addEventListener('click', (event) => {
     if (!link){
         return;
     }
-
     event.preventDefault();
-    const href = link.getAttribute('href');
-    navigate(href);
+    navigate(link.getAttribute('href'));
 });
 
 window.addEventListener('hashchange', router);

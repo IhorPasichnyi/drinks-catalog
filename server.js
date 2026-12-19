@@ -1,3 +1,7 @@
+// ===================================================
+// Додаткове завдання
+// ===================================================
+
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -5,26 +9,65 @@ const fs = require('fs');
 const app = express();
 const PORT = 3000;
 
-// Завантаження локального набору рецептів із JSON-файлу
+// 1. Вимкнення заголовка X-Powered-By (приховуємо інформацію про Express)
+app.disable('x-powered-by');
+
+// 2. Middleware для заголовків безпеки (nosniff та CSP)
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+        'Content-Security-Policy',
+        [
+            "default-src 'self'",
+            "script-src 'self' 'unsafe-eval'",
+            "style-src 'self'",
+            "img-src 'self' data: https:",
+            "connect-src 'self'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "frame-ancestors 'none'"
+        ].join('; ')
+    );
+    next();
+});
+
+// Завантаження локального набору рецептів (лежить поза public/, недоступний із браузера)
 const cocktailsFilePath = path.join(__dirname, 'data', 'cocktails.json');
 let cocktailsData = [];
 
-try {
+try{
     const rawData = fs.readFileSync(cocktailsFilePath, 'utf-8');
     cocktailsData = JSON.parse(rawData);
-} catch (error) {
+} catch (error){
     console.error('Помилка читання data/cocktails.json:', error.message);
 }
 
-// Роздача статичних файлів застосунку (index.html, css/, js/, assets/)
-app.use(express.static(__dirname));
+// 3. Обмеження роздачі статичних файлів виключно текою public/
+app.use(express.static(path.join(__dirname, 'public')));
 
-/* Ендпоінт 1: GET /api/cocktails?search=...
-   Повертає весь список або відфільтровані за query-параметром search рецепти */
+/*
+  GET /api/cocktails?search=...
+  Коректна обробка HTTP Parameter Pollution (?search=a&search=b -> 400 Bad Request)
+*/
 app.get('/api/cocktails', (req, res) => {
-    const searchQuery = (req.query.search || '').trim().toLowerCase();
+    const rawSearch = req.query.search;
 
-    if (!searchQuery) {
+    // Якщо параметр search передано кілька разів, Express перетворює його на масив
+    if (Array.isArray(rawSearch)){
+        return res.status(400).json({
+            error: 'Параметр search має передаватися лише один раз (отримано масив значень).'
+        });
+    }
+
+    if (rawSearch !== undefined && typeof rawSearch !== 'string') {
+        return res.status(400).json({
+            error: 'Параметр search має бути рядком.'
+        });
+    }
+
+    const searchQuery = (rawSearch || '').trim().toLowerCase();
+
+    if (!searchQuery){
         return res.status(200).json({ drinks: cocktailsData });
     }
 
@@ -38,8 +81,7 @@ app.get('/api/cocktails', (req, res) => {
     return res.status(200).json({ drinks: filtered });
 });
 
-/* Ендпоінт 2: GET /api/cocktails/:id
-   Повертає один рецепт за його id або код 404, якщо рецепт не знайдено */
+// GET /api/cocktails/:id
 app.get('/api/cocktails/:id', (req, res) => {
     const requestedId = String(req.params.id);
     const foundDrink = cocktailsData.find((item) => String(item.id) === requestedId);
@@ -53,13 +95,11 @@ app.get('/api/cocktails/:id', (req, res) => {
     return res.status(200).json({ drink: foundDrink });
 });
 
-// Обробка неіснуючих API-маршрутів (повертає 404 у форматі JSON)
-app.use('/api/', (req, res) => {
+// Обробка неіснуючих API-маршрутів (Express 5-сумісний синтаксис)
+app.use('/api', (req, res) => {
     res.status(404).json({ error: 'API ендпоінт не знайдено' });
 });
 
 app.listen(PORT, () => {
     console.log(`Сервер запущено на http://localhost:${PORT}`);
-    console.log(`Ендпоінт пошуку: http://localhost:${PORT}/api/cocktails?search=margarita`);
-    console.log(`Ендпоінт деталей: http://localhost:${PORT}/api/cocktails/11007`);
 });
